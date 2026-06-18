@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0" />
+    <meta name="description" content="Zekvibes — Stream music, discover new releases, browse genres and build your personal library. A premium music experience." />
+    <title>Zekvibes</title>
+
+    <!-- Favicons -->
+    <link rel="shortcut icon" href="favicon.png" type="image/png" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="icon" type="image/png" sizes="512x512" href="favicon.png" />
+    <link rel="apple-touch-icon" sizes="512x512" href="favicon.png" />
+    <!-- Premium fonts -->
+
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+      crossorigin="anonymous"
+      referrerpolicy="no-referrer"
+    />
+    <link rel="stylesheet" href="style/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="sidebar">
+        <div class="logo">
+          <img src="favicon.svg" alt="Zekvibes" class="logo-favicon" />
+          <span class="logo-name">Zekvibes</span>
+
+          
+          <button id="sidebar-toggle" title="Collapse sidebar" aria-label="Toggle sidebar">
+            <i class="fas fa-chevron-left" id="toggle-icon"></i>
+          </button>
+        </div>
+        <ul class="snav" id="snav">
+          <li>
+            <a href="#" data-v="home" title="Home"><i class="fas fa-home"></i><span class="nav-label">Home</span></a>
+          </li>
+          <li>
+            <a href="#" data-v="search" title="Search"><i class="fas fa-search"></i><span class="nav-label">Search</span></a>
+          </li>
+          <li>
+            <a href="#" data-v="library" title="Library"><i class="fas fa-book-open"></i><span class="nav-label">Library</span></a>
+          </li>
+        </ul>
+        <div class="lib-hdr">Your Playlists</div>
+        <ul class="lib-scroll" id="lib-list"></ul>
+      </aside>
+
+      <div id="main">
+        <div id="topbar">
+          <div class="nav-arrows">
+            <button id="btn-back"><i class="fas fa-chevron-left"></i></button>
+            <button id="btn-fwd"><i class="fas fa-chevron-right"></i></button>
+          </div>
+          <div class="search-wrap">
+            <i class="fas fa-search"></i>
+            <input
+              id="q"
+              type="text"
+              placeholder="Search songs, artists, albums…"
+              autocomplete="off"
+            />
+            <i class="fas fa-times" id="q-clear"></i>
+          </div>
+          <div class="tb-right">
+            <button id="theme-btn" title="Toggle theme">
+              <i class="fas fa-moon"></i>
+            </button>
+            <div id="music-disc" class="music-disc" title="No track playing" aria-label="Music visualizer/controller">
+              <div class="disc-vinyl">
+                <div class="disc-grooves"></div>
+                <img id="disc-art" class="disc-art" src="favicon.svg" alt="" />
+                <div class="disc-center"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="content">
+          <!-- HOME -->
+          <div class="view" id="view-home">
+            <div class="sec-h">
+              <h2>New Releases</h2>
+              <span class="see-all" id="see-all-albums">See all</span>
+            </div>
+            <div class="card-grid" id="h-albums"></div>
+            <div class="sec-h">
+              <h2>Popular Artists</h2>
+              <span class="see-all" id="see-all-artists">See all</span>
+            </div>
+            <div class="card-grid" id="h-artists"></div>
+            <div class="sec-h"><h2>Your recent rotation</h2></div>
+            <table class="tbl">
+              <thead>
+                <tr>
+                  <th class="t-num">#</th>
+                  <th>Title</th>
+                  <th class="t-alb">Album</th>
+                  <th style="text-align: right">
+                    <i class="fas fa-clock"></i>
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="h-tracks"></tbody>
+            </table>
+          </div>
+          <!-- SEARCH -->
+          <div class="view" id="view-search">
+            <div id="genre-section">
+              <div class="sec-h" style="margin-top:0">
+                <h2>Browse Genres</h2>
+              </div>
+              <div class="genre-grid" id="genres"></div>
+            </div>
+            <div id="search-out"></div>
+          </div>
+          <!-- LIBRARY -->
+          <div class="view" id="view-library">
+            <div class="sec-h" style="margin-top:0">
+              <h2>Your Library</h2>
+            </div>
+            <div class="card-grid" id="lib-cards"></div>
+          </div>
+          <!-- DETAIL -->
+          <div class="view" id="view-detail"><div id="detail-body"></div></div>
+        </div>
+      </div>
+
+      <!-- DESKTOP PLAYER -->
+      <div id="player">
+        <div class="np">
+          <img id="np-art" src="" alt="" />
+          <div class="np-text">
+            <div id="np-title">–</div>
+            <div id="np-sub">–</div>
+          </div>
+          <i class="far fa-heart" id="np-like"></i>
+        </div>
+        <div class="player-center">
+          <div class="ctrl-row">
+            <i class="fas fa-random ctl" id="c-shuf"></i>
+            <i class="fas fa-step-backward ctl" id="c-prev"></i>
+            <div class="p-play-btn" id="c-play">
+              <i class="fas fa-play" id="play-ico"></i>
+            </div>
+            <i class="fas fa-step-forward ctl" id="c-next"></i>
+            <i class="fas fa-redo ctl" id="c-rep"></i>
+          </div>
+          <div class="seek-row">
+            <span class="t-lbl" id="t-cur">0:00</span>
+            <div class="prog-bar" id="seek">
+              <div class="prog-fill" id="seek-fill" style="width: 0%"></div>
+              <div class="prog-thumb" id="seek-thumb" style="left: 0%"></div>
+            </div>
+            <span class="t-lbl" id="t-tot">0:00</span>
+          </div>
+        </div>
+        <div class="player-right">
+          <i class="fas fa-volume-up vol-ico" id="vol-ico"></i>
+          <div class="vol-bar" id="vol-bar">
+            <div class="vol-fill" id="vol-fill" style="width: 70%"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE MINI PLAYER -->
+    <div id="mini-player">
+      <div id="mini-prog"></div>
+      <img id="mini-art" src="" alt="" />
+      <div class="mini-text">
+        <div id="mini-title">–</div>
+        <div id="mini-sub">–</div>
+      </div>
+      <div class="mini-controls">
+        <button class="m-icon" id="m-shuf">
+          <i class="fas fa-random"></i>
+        </button>
+        <button class="m-icon" id="m-prev">
+          <i class="fas fa-step-backward"></i>
+        </button>
+        <button id="m-play"><i class="fas fa-play" id="m-ico"></i></button>
+        <button class="m-icon" id="m-next">
+          <i class="fas fa-step-forward"></i>
+        </button>
+        <button class="m-icon" id="m-rep"><i class="fas fa-redo"></i></button>
+      </div>
+    </div>
+
+    <nav id="bottom-nav">
+      <a href="#" data-v="home"><i class="fas fa-home"></i>Home</a>
+      <a href="#" data-v="search"><i class="fas fa-search"></i>Search</a>
+      <a href="#" data-v="library"><i class="fas fa-book-open"></i>Library</a>
+    </nav>
+
+    <div id="toast"></div>
+    <audio id="aud" preload="none"></audio>
+
+    <script src="script/security.js"></script>
+    <script src="script/script.js"></script>
+  </body>
+</html>

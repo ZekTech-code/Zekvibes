@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Dark radial background -->
+    <radialGradient id="bgGrad" cx="40%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#1e1040"/>
+      <stop offset="100%" stop-color="#0a0a14"/>
+    </radialGradient>
+
+    <!-- Z gradient: purple → cyan -->
+    <linearGradient id="zGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+
+    <!-- Equalizer bar gradient -->
+    <linearGradient id="waveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.6"/>
+      <stop offset="50%" stop-color="#a855f7"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.6"/>
+    </linearGradient>
+
+    <!-- Glow for Z — mild so it doesn't blur at small sizes -->
+    <filter id="zGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Mild glow for bars -->
+    <filter id="barGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <!-- Clip everything inside the circle -->
+    <clipPath id="circleClip">
+      <circle cx="256" cy="256" r="248"/>
+    </clipPath>
+  </defs>
+
+  <!-- ===== Circular background ===== -->
+  <circle cx="256" cy="256" r="247" fill="url(#bgGrad)"/>
+
+  <!-- Subtle centre bloom -->
+  <radialGradient id="bloom" cx="50%" cy="42%" r="48%">
+    <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.22"/>
+    <stop offset="100%" stop-color="#0a0a14" stop-opacity="0"/>
+  </radialGradient>
+  <circle cx="256" cy="256" r="247" fill="url(#bloom)"/>
+
+  <!-- ===== Z — single connected polyline for proper corner joins ===== -->
+  <g clip-path="url(#circleClip)" filter="url(#zGlow)">
+    <polyline
+      points="148,108 368,108 148,305 368,305"
+      stroke="url(#zGrad)"
+      stroke-width="58"
+      stroke-linecap="round"
+      stroke-linejoin="bevel"
+      fill="none"
+    />
+  </g>
+
+  <!-- ===== Equalizer bars (bottom third, clipped) ===== -->
+  <g clip-path="url(#circleClip)" filter="url(#barGlow)">
+    <rect x="108" y="372" width="28" height="50" rx="14" fill="url(#waveGrad)" opacity="0.65"/>
+    <rect x="154" y="352" width="28" height="70" rx="14" fill="url(#waveGrad)" opacity="0.80"/>
+    <rect x="200" y="332" width="28" height="90" rx="14" fill="url(#waveGrad)"/>
+    <rect x="248" y="340" width="28" height="82" rx="14" fill="url(#waveGrad)" opacity="0.90"/>
+    <rect x="296" y="352" width="28" height="70" rx="14" fill="url(#waveGrad)" opacity="0.80"/>
+    <rect x="342" y="372" width="28" height="50" rx="14" fill="url(#waveGrad)" opacity="0.65"/>
+  </g>
+
+  <!-- Premium border ring -->
+  <circle cx="256" cy="256" r="247"
+    fill="none"
+    stroke="url(#zGrad)"
+    stroke-width="2.5"
+    opacity="0.45"/>
+</svg>
