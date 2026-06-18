@@ -1,37 +1,15 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# .github/workflows/deploy.yml
-#
-# ZekVibe — Secure Build & Deploy to GitHub Pages
-#
-# HOW SECRETS WORK:
-#   1. Go to your repo → Settings → Secrets and variables → Actions
-#   2. Under "Environments", create an environment named "production"
-#   3. Add these Environment Secrets inside "production":
-#        PROXY_ORIGIN   →  your custom proxy base URL (e.g. https://proxy.yourdomain.com)
-#        ALLOWED_CDN    →  space-separated extra CDN origins (or leave empty string "")
-#   4. The workflow below substitutes %%ZK_PROXY_ORIGIN%% and %%ZK_ALLOWED_CDN%%
-#      in security.js at build time — they NEVER appear in your source code.
-#
-# RESULT:
-#   • GitHub Pages serves the site with secrets baked into security.js
-#   • Your source repo never contains any secret values
-#   • Local dev falls back to safe public defaults automatically
-# ─────────────────────────────────────────────────────────────────────────────
-
 name: Build & Deploy ZekVibe
 
 on:
   push:
-    branches: [main]          # trigger on push to main
-  workflow_dispatch:           # allow manual trigger from GitHub UI
+    branches: [main]
+  workflow_dispatch:
 
-# Required for GitHub Pages OIDC deployment
 permissions:
   contents: read
   pages: write
   id-token: write
 
-# Only one deployment at a time
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -40,49 +18,41 @@ jobs:
   build:
     name: Build (inject secrets)
     runs-on: ubuntu-latest
-    environment: production    # ← loads secrets from your "production" environment
+    environment: production
 
     steps:
-      # 1. Check out your repo
       - name: Checkout source
         uses: actions/checkout@v4
 
-      # 2. Inject secrets into security.js by replacing placeholder tokens
-      #    sed is used instead of envsubst to avoid shell expansion issues.
       - name: Inject environment secrets into security.js
         env:
           PROXY_ORIGIN: ${{ secrets.PROXY_ORIGIN }}
-          ALLOWED_CDN:  ${{ secrets.ALLOWED_CDN }}
+          ALLOWED_CDN: ${{ secrets.ALLOWED_CDN }}
         run: |
-          # Replace %%ZK_PROXY_ORIGIN%% with the secret value
-          sed -i "s|%%ZK_PROXY_ORIGIN%%|${PROXY_ORIGIN}|g" script/security.js
+          # Use a safe default if PROXY_ORIGIN is empty
+          SAFE_PROXY="${PROXY_ORIGIN:-https://corsproxy.io}"
+          # Use empty string if ALLOWED_CDN is not set
+          SAFE_CDN="${ALLOWED_CDN:-}"
 
-          # Replace %%ZK_ALLOWED_CDN%% with the secret value
-          sed -i "s|%%ZK_ALLOWED_CDN%%|${ALLOWED_CDN}|g"   script/security.js
+          # Use | as delimiter instead of / to avoid path conflicts
+          sed -i "s|%%ZK_PROXY_ORIGIN%%|${SAFE_PROXY}|g" script/security.js
+          sed -i "s|%%ZK_ALLOWED_CDN%%|${SAFE_CDN}|g"    script/security.js
 
-          echo "✅ Secrets injected into security.js"
+          echo "Secrets injected into security.js"
 
-      # 3. (Optional) Minify JS for production
-      #    Remove this step if you don't use npm / don't want minification.
-      # - name: Minify JS
-      #   run: |
-      #     npm ci
-      #     npx terser script/security.js -o script/security.js --compress --mangle
-
-      # 4. Verify the placeholders are gone (fail the build if not)
       - name: Verify no placeholders remain
         run: |
-          if grep -r "%%ZK_" script/security.js; then
-            echo "❌ Unreplaced placeholder found in security.js — check your secrets!"
+          if grep -q "%%ZK_" script/security.js; then
+            echo "Unreplaced placeholder found!"
+            grep "%%ZK_" script/security.js
             exit 1
           fi
-          echo "✅ No placeholders remaining"
+          echo "All placeholders replaced successfully"
 
-      # 5. Upload the whole site as a Pages artifact
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "."          # upload repo root (adjust if you have a build/dist folder)
+          path: "."
 
   deploy:
     name: Deploy to GitHub Pages
