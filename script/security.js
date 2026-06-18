@@ -1,64 +1,50 @@
-/**
- * ZekVibe Security Module v1.0
- * ─────────────────────────────────────────────────────────────
- * Handles:
- *   • Trusted URL allowlist (ZkIsTrustedUrl)
- *   • CSP meta-tag injection
- *   • Config injection from GitHub Actions build (window.__ZK_CFG__)
- *   • Rate-limiting on proxy requests (client-side guard)
- *   • Console/devtools leak prevention in production
- * ─────────────────────────────────────────────────────────────
- * In development  → reads from window.__ZK_CFG__ (injected by build or fallback below)
- * In production   → GitHub Actions replaces __ZK_PLACEHOLDER_* tokens in index.html
- *                   via the build step, so nothing secret lives in source code.
- */
-
 (function () {
     "use strict";
 
-    /* ── 1. BUILD-TIME CONFIG (injected by GitHub Actions) ─────────────────
-     *
-     *  GitHub Actions runs `envsubst` (or sed) on index.html and replaces:
-     *    __ZK_PROXY_ORIGIN__  →  value of secret PROXY_ORIGIN
-     *    __ZK_ALLOWED_CDN__   →  value of secret ALLOWED_CDN  (space-separated list)
-     *
-     *  During local dev those placeholders stay as-is, so the FALLBACK block
-     *  below provides safe public defaults (no secret keys needed locally).
-     * ──────────────────────────────────────────────────────────────────────*/
-    const RAW_PROXY  = "%%ZK_PROXY_ORIGIN%%";   // replaced at build time
-    const RAW_CDN    = "%%ZK_ALLOWED_CDN%%";    // replaced at build time
+    const RAW_PROXY = "%%ZK_PROXY_ORIGIN%%";
+    const RAW_CDN   = "%%ZK_ALLOWED_CDN%%";
+    const IS_BUILT  = !RAW_PROXY.startsWith("%%");
 
-    const IS_BUILT   = !RAW_PROXY.startsWith("%%"); // true only after CI replaced tokens
-
-    // Safe public defaults for local development
     const DEV_PROXIES = [
         "https://corsproxy.io",
         "https://api.allorigins.win",
         "https://api.codetabs.com"
     ];
+
+    // All known Deezer + Apple/iTunes image and audio CDN origins
     const DEV_CDN = [
-        "https://e-cdns-images.dzcdn.net",
-        "https://cdn-preview.dzcdn.net",
-        "https://audio-ssl.itunes.apple.com",
+        "https://e-cdns-images.dzcdn.net",   // Deezer images (e-cdns)
+        "https://cdn-images.dzcdn.net",       // Deezer images (cdn-images)
+        "https://cdn-preview.dzcdn.net",      // Deezer audio previews
+        "https://audio-ssl.itunes.apple.com", // iTunes audio
         "https://a1.mzstatic.com",
+        "https://a2.mzstatic.com",
+        "https://a3.mzstatic.com",
+        "https://a4.mzstatic.com",
+        "https://a5.mzstatic.com",
         "https://is1-ssl.mzstatic.com",
         "https://is2-ssl.mzstatic.com",
         "https://is3-ssl.mzstatic.com",
         "https://is4-ssl.mzstatic.com",
         "https://is5-ssl.mzstatic.com",
-        "https://www.soundhelix.com"
+        "https://is6-ssl.mzstatic.com",
+        "https://www.soundhelix.com",
+        "https://cdnjs.cloudflare.com",
+        "https://fonts.googleapis.com",
+        "https://fonts.gstatic.com"
     ];
 
-    // Merge build-time values with dev defaults
-    const PROXY_ORIGINS = IS_BUILT
-        ? [RAW_PROXY, ...DEV_PROXIES]          // CI: custom proxy + public fallbacks
-        : DEV_PROXIES;                          // Local dev: public proxies only
+    const PROXY_ORIGINS = IS_BUILT ? [RAW_PROXY, ...DEV_PROXIES] : DEV_PROXIES;
+    const CDN_ORIGINS   = IS_BUILT ? [...RAW_CDN.split(" ").filter(Boolean), ...DEV_CDN] : DEV_CDN;
 
-    const CDN_ORIGINS = IS_BUILT
-        ? [...RAW_CDN.split(" ").filter(Boolean), ...DEV_CDN]
-        : DEV_CDN;
+    // Wildcard host patterns — any subdomain of these is trusted
+    const WILDCARD_HOSTS = [
+        "mzstatic.com",
+        "dzcdn.net",
+        "itunes.apple.com",
+        "apple.com"
+    ];
 
-    // Full trusted origin set (used by ZkIsTrustedUrl)
     const TRUSTED_ORIGINS = new Set([
         ...PROXY_ORIGINS,
         ...CDN_ORIGINS,
@@ -67,76 +53,35 @@
         "https://cdnjs.cloudflare.com"
     ]);
 
-    /* ── 2. PUBLIC API ──────────────────────────────────────────────────── */
+    /*PUBLIC API*/
 
-    /**
-     * ZkIsTrustedUrl(url)
-     * Returns true if the URL's origin is in the trusted allowlist.
-     * Used by script.js before setting img.src or audio.src.
-     */
     window.ZkIsTrustedUrl = function ZkIsTrustedUrl(url) {
         if (!url || typeof url !== "string") return false;
         try {
-            const origin = new URL(url).origin;
-            // Direct origin match
-            if (TRUSTED_ORIGINS.has(origin)) return true;
-            // Prefix match (e.g. subdomains of mzstatic.com)
-            for (const trusted of TRUSTED_ORIGINS) {
-                if (origin.endsWith("." + trusted.replace(/^https?:\/\//, ""))) return true;
-            }
-            return false;
-        } catch {
-            return false;
-        }
+            const parsed = new URL(url);
+            if (TRUSTED_ORIGINS.has(parsed.origin)) return true;
+            return WILDCARD_HOSTS.some(h =>
+                parsed.hostname === h || parsed.hostname.endsWith("." + h)
+            );
+        } catch { return false; }
     };
 
-    /**
-     * ZkGetProxies()
-     * Returns ordered list of proxy base URLs for the audio fallback chain.
-     */
     window.ZkGetProxies = function ZkGetProxies() {
         return [...PROXY_ORIGINS];
     };
 
-    /* ── 3. CSP META TAG (defence-in-depth) ────────────────────────────── */
-    // Injected early so the browser enforces it before any other resource loads.
+    /*CSP META TAG  */
     function injectCSP() {
-        // Build connect-src from trusted origins
-        const connectSrc = [
-            "'self'",
-            "https://itunes.apple.com",
-            "https://api.deezer.com",
-            ...PROXY_ORIGINS,
-            ...CDN_ORIGINS
-        ].join(" ");
-
-        const imgSrc = [
-            "'self'",
-            "data:",
-            ...CDN_ORIGINS,
-            "https://itunes.apple.com",
-            "https://is1-ssl.mzstatic.com",
-            "https://is2-ssl.mzstatic.com",
-            "https://is3-ssl.mzstatic.com",
-            "https://is4-ssl.mzstatic.com",
-            "https://is5-ssl.mzstatic.com"
-        ].join(" ");
-
-        const mediaSrc = [
-            "'self'",
-            ...PROXY_ORIGINS,
-            ...CDN_ORIGINS,
-            "https://audio-ssl.itunes.apple.com",
-            "blob:"
-        ].join(" ");
+        const allOrigins = [...new Set([...PROXY_ORIGINS, ...CDN_ORIGINS])].join(" ");
 
         const policy = [
             "default-src 'self'",
-            `connect-src ${connectSrc}`,
-            `img-src ${imgSrc}`,
-            `media-src ${mediaSrc}`,
-            "script-src 'self' https://cdnjs.cloudflare.com",
+            "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com",
             "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+            // Wildcard subdomains cover ALL *.dzcdn.net and *.mzstatic.com variants
+            "img-src 'self' data: https://*.dzcdn.net https://*.mzstatic.com https://itunes.apple.com " + allOrigins,
+            "media-src 'self' blob: https://*.dzcdn.net https://*.mzstatic.com https://audio-ssl.itunes.apple.com https://www.soundhelix.com " + PROXY_ORIGINS.join(" "),
+            "connect-src 'self' https://itunes.apple.com https://api.deezer.com " + allOrigins,
             "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com data:",
             "object-src 'none'",
             "base-uri 'self'",
@@ -146,67 +91,38 @@
         const meta = document.createElement("meta");
         meta.httpEquiv = "Content-Security-Policy";
         meta.content = policy;
-        // Insert as first child of <head> for earliest possible enforcement
         const head = document.head || document.getElementsByTagName("head")[0];
-        if (head.firstChild) {
-            head.insertBefore(meta, head.firstChild);
-        } else {
-            head.appendChild(meta);
-        }
+        head.insertBefore(meta, head.firstChild);
     }
     injectCSP();
 
-    /* ── 4. CLIENT-SIDE RATE LIMITER ────────────────────────────────────── */
-    // Prevents a buggy retry loop from hammering proxy services.
-    const _rlMap = new Map(); // origin → { count, resetAt }
-    const RL_WINDOW_MS  = 60_000; // 1 minute window
-    const RL_MAX        = 40;     // max proxy requests per origin per window
-
+    /* RATE LIMITER */
+    const _rlMap = new Map();
     window.ZkCheckRateLimit = function ZkCheckRateLimit(url) {
         try {
             const origin = new URL(url).origin;
             const now    = Date.now();
-            const entry  = _rlMap.get(origin) || { count: 0, resetAt: now + RL_WINDOW_MS };
-            if (now > entry.resetAt) { entry.count = 0; entry.resetAt = now + RL_WINDOW_MS; }
-            if (entry.count >= RL_MAX) {
-                console.warn(`[ZkSecurity] Rate limit hit for ${origin} — cooling down.`);
-                return false; // caller should skip this proxy
-            }
+            const entry  = _rlMap.get(origin) || { count: 0, resetAt: now + 60000 };
+            if (now > entry.resetAt) { entry.count = 0; entry.resetAt = now + 60000; }
+            if (entry.count >= 40) { console.warn("[ZkSecurity] Rate limit:", origin); return false; }
             entry.count++;
             _rlMap.set(origin, entry);
             return true;
-        } catch {
-            return true; // don't block on parse errors
-        }
+        } catch { return true; }
     };
 
-    /* ── 5. PRODUCTION LEAK PREVENTION ─────────────────────────────────── */
-    // In production builds, suppress verbose console output so API endpoints
-    // and internal state aren't trivially visible in DevTools.
-    const IS_PROD = IS_BUILT && !window.location.hostname.includes("localhost")
-                             && !window.location.hostname.includes("127.");
+    /*PRODUCTION CONSOLE SUPPRESSION */
+    const IS_PROD = IS_BUILT
+        && !window.location.hostname.includes("localhost")
+        && !window.location.hostname.includes("127.");
 
     if (IS_PROD) {
-        const _noop = () => {};
-        // Keep console.error/warn for genuine errors; suppress info/log/debug
+        const noop = () => {};
         ["log", "debug", "info", "table", "dir"].forEach(m => {
-            try { console[m] = _noop; } catch { /* read-only in some environments */ }
+            try { console[m] = noop; } catch {}
         });
-    }
-
-    /* ── 6. INTEGRITY SELF-CHECK ────────────────────────────────────────── */
-    // Warn (dev) or silently fail (prod) if security.js loaded after script.js
-    window.addEventListener("DOMContentLoaded", () => {
-        if (typeof window.ZkIsTrustedUrl !== "function") {
-            if (!IS_PROD) console.error("[ZkSecurity] ZkIsTrustedUrl not available — security.js may have loaded too late.");
-        }
-    });
-
-    if (!IS_PROD) {
-        console.info(
-            "%c[ZkSecurity] Loaded — mode: " + (IS_BUILT ? "PRODUCTION BUILD" : "LOCAL DEV"),
-            "color:#1DB954;font-weight:bold"
-        );
+    } else {
+        console.info("%c[ZkSecurity] v1.2 — " + (IS_BUILT ? "PRODUCTION" : "LOCAL DEV"), "color:#1DB954;font-weight:bold");
     }
 
 })();
